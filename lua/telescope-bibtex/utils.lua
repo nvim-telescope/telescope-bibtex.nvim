@@ -212,7 +212,7 @@ M.parsePandoc = function()
         found = rel_bibs
       end
       if found ~= nil then
-        table.insert(files, bib)
+        table.insert(files, found)
       end
     end
   end
