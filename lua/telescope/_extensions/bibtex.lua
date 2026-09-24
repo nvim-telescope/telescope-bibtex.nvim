@@ -45,10 +45,10 @@ local user_context = false
 local user_context_fallback = true
 local keymaps = {
   i = {
-    ["<C-e>"] = bibtex_actions.entry_append,
-    ["<C-c>"] = bibtex_actions.citation_append(citation_format),
-    ["<C-f>"] = bibtex_actions.field_append(citation_format),
-  }
+    ['<C-e>'] = bibtex_actions.entry_append,
+    ['<C-c>'] = bibtex_actions.citation_append(citation_format),
+    ['<C-f>'] = bibtex_actions.field_append(citation_format),
+  },
 }
 
 local function table_contains(table, element)
@@ -82,7 +82,7 @@ local function getBibFiles(dir)
     on_insert = function(file)
       local p = path:new(file):absolute()
       if not utils.file_present(files, p) then
-        table.insert(files, { name = p , mtime = 0, entries = {} })
+        table.insert(files, { name = p, mtime = 0, entries = {} })
       end
     end,
   })
@@ -140,7 +140,7 @@ local function read_file(file)
         elseif quote_match ~= nil then
           s = quote_match:match('%b""')
         elseif number_match ~= nil then
-          s =  number_match:match('%d+')
+          s = number_match:match('%d+')
         end
         if s ~= nil then
           s = s:gsub('["{}\n]', ''):gsub('%s%s+', ' ')
@@ -302,7 +302,6 @@ local function bibtex_picker(opts)
     :find()
 end
 
-
 return telescope.register_extension({
   setup = function(ext_config)
     depth = ext_config.depth or depth
@@ -330,7 +329,7 @@ return telescope.register_extension({
       or citation_trim_firstname
     citation_max_auth = ext_config.citation_max_auth or citation_max_auth
     wrap = ext_config.wrap or wrap
-    keymaps = vim.tbl_extend("force", keymaps, ext_config.mappings or {})
+    keymaps = vim.tbl_extend('force', keymaps, ext_config.mappings or {})
   end,
   exports = {
     bibtex = bibtex_picker,
