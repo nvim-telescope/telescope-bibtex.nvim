@@ -29,9 +29,6 @@ local fallback_format = "plain"
 local use_auto_format = false
 local user_format = ""
 local user_files = {}
-local files_initialized = false
-local files = {}
-local context_files = {}
 local search_keys = { "author", "year", "title" }
 local citation_format = "{{author}} ({{year}}), {{title}}."
 local citation_trim_firstname = true
@@ -39,6 +36,10 @@ local citation_max_auth = 2
 local user_context = false
 local user_context_fallback = true
 local keymaps = {}
+
+--- Parsed bib files by path, with the size and mtime of the file when it was parsed.
+---@type table<string, { size: integer, sec: integer, nsec: integer, entries: table[] }>
+local cache = {}
 
 local function default_keymaps()
   return {
@@ -61,26 +62,12 @@ local function if_nil(value, default)
   return value
 end
 
-local function getContextBibFiles()
-  local found_files = {}
-  context_files = {}
-  if utils.isPandocFile() then
-    found_files = utils.parsePandoc()
-  elseif utils.isLatexFile() then
-    found_files = utils.parseLatex()
-  end
-  for _, file in pairs(found_files) do
-    if not utils.file_present(context_files, file) then
-      table.insert(context_files, { name = file, mtime = 0, entries = {} })
-    end
-  end
-end
-
 local function is_hidden(name)
   return vim.fs.basename(name):sub(1, 1) == "."
 end
 
-local function getBibFiles(dir)
+--- Append the .bib files in `dir` (up to `depth`, without hidden files) to `files`.
+local function find_bib_files(dir, files)
   for name, type in
     vim.fs.dir(dir, {
       depth = depth,
@@ -90,26 +77,35 @@ local function getBibFiles(dir)
     })
   do
     if type ~= "directory" and name:match("%.bib$") and not is_hidden(name) then
-      local p = vim.fs.normalize(vim.fs.abspath(vim.fs.joinpath(dir, name)))
-      if not utils.file_present(files, p) then
-        table.insert(files, { name = p, mtime = 0, entries = {} })
-      end
+      files[#files + 1] = vim.fs.joinpath(dir, name)
     end
   end
 end
 
-local function initFiles()
-  for _, file in pairs(user_files) do
-    local stat = uv.fs_stat(file)
-    if stat and stat.type == "directory" then
-      getBibFiles(file)
-    elseif stat and stat.type == "file" then
-      if not utils.file_present(files, file) then
-        table.insert(files, { name = file, mtime = 0, entries = {} })
-      end
+--- The bib files to search: those of the current document if `context` is set (and it has any or
+--- `context_fallback` is not set), else the global files and those in the cwd.
+local function bib_files(context, context_fallback)
+  local files = {} ---@type string[]
+  if context then
+    if utils.isPandocFile() then
+      files = utils.parsePandoc()
+    elseif utils.isLatexFile() then
+      files = utils.parseLatex()
+    end
+    if #files > 0 or not context_fallback then
+      return files
     end
   end
-  getBibFiles(".")
+  for _, file in ipairs(user_files) do
+    local stat = uv.fs_stat(file)
+    if stat and stat.type == "directory" then
+      find_bib_files(file, files)
+    elseif stat and stat.type == "file" then
+      files[#files + 1] = file
+    end
+  end
+  find_bib_files(assert(uv.cwd()), files)
+  return files
 end
 
 --- The value of the first field in `entry` matching `pattern` (which ends in a position capture
@@ -185,27 +181,30 @@ local function read_file(path)
   return entries
 end
 
-local function setup_picker(context, context_fallback)
-  if context then
-    getContextBibFiles()
+--- The entries of the bib file `path`, parsed again only if it has changed.
+local function file_entries(path)
+  local stat = uv.fs_stat(path)
+  if not stat then
+    cache[path] = nil
+    return {}
   end
-  if not files_initialized then
-    initFiles()
-    files_initialized = true
+  local cached = cache[path]
+  if not (cached and cached.size == stat.size and cached.sec == stat.mtime.sec and cached.nsec == stat.mtime.nsec) then
+    cached = { size = stat.size, sec = stat.mtime.sec, nsec = stat.mtime.nsec, entries = read_file(path) }
+    cache[path] = cached
   end
-  local results = {}
-  local current_files = files
-  if context and (not context_fallback or next(context_files)) then
-    current_files = context_files
-  end
-  for _, file in pairs(current_files) do
-    local stat = uv.fs_stat(file.name)
-    local mtime = stat and stat.mtime.sec or 0
-    if mtime ~= file.mtime then
-      file.entries = read_file(file.name)
-      file.mtime = mtime
+  return cached.entries
+end
+
+--- The entries of all bib files to search (see `bib_files`).
+local function load_entries(context, context_fallback)
+  local results, seen = {}, {}
+  for _, file in ipairs(bib_files(context, context_fallback)) do
+    local path = vim.fs.normalize(vim.fs.abspath(file))
+    if not seen[path] then
+      seen[path] = true
+      vim.list_extend(results, file_entries(path))
     end
-    vim.list_extend(results, file.entries)
   end
   return results
 end
@@ -226,32 +225,10 @@ local function parse_format_string(opts)
   return format_string
 end
 
-local function parse_context(opts)
-  local context = nil
-  if opts.context ~= nil then
-    context = opts.context
-  else
-    context = user_context
-  end
-  return context
-end
-
-local function parse_context_fallback(opts)
-  local context_fallback = nil
-  if opts.context_fallback ~= nil then
-    context_fallback = opts.context_fallback
-  else
-    context_fallback = user_context_fallback
-  end
-  return context_fallback
-end
-
 local function bibtex_picker(opts)
   opts = opts or {}
   local format_string = parse_format_string(opts)
-  local context = parse_context(opts)
-  local context_fallback = parse_context_fallback(opts)
-  local results = setup_picker(context, context_fallback)
+  local results = load_entries(if_nil(opts.context, user_context), if_nil(opts.context_fallback, user_context_fallback))
   pickers
     .new(opts, {
       prompt_title = "Bibtex References",
@@ -301,10 +278,9 @@ return telescope.register_extension({
     end
     user_context = if_nil(ext_config.context, user_context)
     user_context_fallback = if_nil(ext_config.context_fallback, user_context_fallback)
-    if ext_config.global_files ~= nil then
-      for _, file in pairs(ext_config.global_files) do
-        table.insert(user_files, vim.fn.expand(file))
-      end
+    user_files = {}
+    for _, file in ipairs(ext_config.global_files or {}) do
+      user_files[#user_files + 1] = vim.fn.expand(file)
     end
     search_keys = ext_config.search_keys or search_keys
     citation_format = ext_config.citation_format or citation_format
@@ -312,6 +288,7 @@ return telescope.register_extension({
     citation_max_auth = ext_config.citation_max_auth or citation_max_auth
     wrap = if_nil(ext_config.wrap, wrap)
     keymaps = vim.tbl_deep_extend("force", default_keymaps(), ext_config.mappings or {}) --[[@as table]]
+    cache = {}
   end,
   exports = {
     bibtex = bibtex_picker,
