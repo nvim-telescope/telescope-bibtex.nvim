@@ -273,7 +273,7 @@ local function bibtex_picker(opts)
         define_preview = function(self, entry, status)
           vim.api.nvim_buf_set_lines(self.state.bufnr, 0, -1, true, results[entry.index].content)
           putils.highlighter(self.state.bufnr, "bib")
-          vim.api.nvim_win_set_option(status.preview_win, "wrap", utils.parse_wrap(opts, wrap))
+          vim.wo[status.preview_win].wrap = utils.parse_wrap(opts, wrap)
         end,
       }),
       sorter = conf.generic_sorter(opts),

@@ -63,7 +63,7 @@ return {
           previewer = previewers.new_buffer_previewer({
             define_preview = function(self, bib_entry, status)
               vim.api.nvim_buf_set_lines(self.state.bufnr, 0, -1, true, { parsed[bib_entry[1]] })
-              vim.api.nvim_win_set_option(status.preview_win, "wrap", true)
+              vim.wo[status.preview_win].wrap = true
             end,
           }),
           attach_mappings = function(prompt_bufnr)
