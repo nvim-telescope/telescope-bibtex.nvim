@@ -180,7 +180,8 @@ local function setup_picker(context, context_fallback)
     current_files = context_files
   end
   for _, file in pairs(current_files) do
-    local mtime = uv.fs_stat(file.name).mtime.sec
+    local stat = uv.fs_stat(file.name)
+    local mtime = stat and stat.mtime.sec or 0
     if mtime ~= file.mtime then
       file.entries = {}
       local result, content, search_relevants = read_file(file.name)
