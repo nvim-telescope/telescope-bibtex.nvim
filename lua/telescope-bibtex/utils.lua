@@ -136,7 +136,7 @@ M.trimWhitespace = function(str)
 end
 
 M.isLatexFile = function()
-  return vim.o.filetype == "tex"
+  return vim.bo.filetype == "tex"
 end
 
 M.parseLatex = function()
@@ -162,11 +162,7 @@ M.parseLatex = function()
 end
 
 M.isPandocFile = function()
-  return vim.o.filetype == "pandoc"
-    or vim.o.filetype == "markdown"
-    or vim.o.filetype == "md"
-    or vim.o.filetype == "rmd"
-    or vim.o.filetype == "quarto"
+  return vim.list_contains({ "pandoc", "markdown", "md", "rmd", "quarto" }, vim.bo.filetype)
 end
 
 M.parsePandoc = function()
