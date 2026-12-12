@@ -99,6 +99,7 @@ describe("helpers", function()
 
   it("construct_case_insensitive_pattern", function()
     eq("[aA][uU]_1", utils("construct_case_insensitive_pattern", "au_1"))
+    eq("[dD][aA]%-[aA]", utils("construct_case_insensitive_pattern", "da-a"))
   end)
 
   it("clean_accents", function()
