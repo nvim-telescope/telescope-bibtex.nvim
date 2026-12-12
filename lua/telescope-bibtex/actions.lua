@@ -13,22 +13,27 @@ local function selected(field)
   return selection and selection.id[field]
 end
 
+--- Insert `lines` at the cursor of the window telescope returned to: before the cursor and staying
+--- in Insert mode if the picker was used in Insert mode, else after the cursor (like `p`).
+---@param lines string[]
+local function put(lines)
+  if vim.api.nvim_get_mode().mode == "i" then
+    vim.api.nvim_put(lines, "", false, true)
+    vim.api.nvim_feedkeys("a", "n", true)
+  else
+    vim.api.nvim_put(lines, "", true, true)
+  end
+end
+
 return {
   key_append = function(format_string)
     return function(prompt_bufnr)
-      local mode = vim.api.nvim_get_mode().mode
       local name = selected("name")
       if not name then
         return
       end
-      local entry = string.format(format_string, name)
       actions.close(prompt_bufnr)
-      if mode == "i" then
-        vim.api.nvim_put({ entry }, "", false, true)
-        vim.api.nvim_feedkeys("a", "n", true)
-      else
-        vim.api.nvim_put({ entry }, "", true, true)
-      end
+      put({ string.format(format_string, name) })
     end
   end,
 
@@ -39,13 +44,7 @@ return {
       return
     end
     actions.close(prompt_bufnr)
-    local mode = vim.api.nvim_get_mode().mode
-    if mode == "i" then
-      vim.api.nvim_put(entry, "", false, true)
-      vim.api.nvim_feedkeys("a", "n", true)
-    else
-      vim.api.nvim_put(entry, "", true, true)
-    end
+    put(entry)
   end,
 
   citation_append = function(citation_format, opts)
@@ -55,14 +54,7 @@ return {
         return
       end
       actions.close(prompt_bufnr)
-      local citation = utils.format_citation(entry, citation_format, opts)
-      local mode = vim.api.nvim_get_mode().mode
-      if mode == "i" then
-        vim.api.nvim_put({ citation }, "", false, true)
-        vim.api.nvim_feedkeys("a", "n", true)
-      else
-        vim.api.nvim_paste(citation, true, -1)
-      end
+      put({ utils.format_citation(entry, citation_format, opts) })
     end
   end,
 
@@ -95,13 +87,7 @@ return {
                 return
               end
               actions.close(field_bufnr)
-              local mode = vim.api.nvim_get_mode().mode
-              if mode == "i" then
-                vim.api.nvim_put({ parsed[selection[1]] }, "", false, true)
-                vim.api.nvim_feedkeys("a", "n", true)
-              else
-                vim.api.nvim_put({ parsed[selection[1]] }, "", true, true)
-              end
+              put({ parsed[selection[1]] })
             end)
             return true
           end,
