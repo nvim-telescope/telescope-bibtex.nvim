@@ -46,15 +46,6 @@ local keymaps = {
   },
 }
 
-local function table_contains(table, element)
-  for _, value in pairs(table) do
-    if value == element then
-      return true
-    end
-  end
-  return false
-end
-
 local function getContextBibFiles()
   local found_files = {}
   context_files = {}
@@ -129,7 +120,7 @@ local function read_file(file)
       table.insert(labels, label)
       contents[label] = content
       search_relevants[label] = {}
-      if table_contains(search_keys, [[label]]) then
+      if vim.list_contains(search_keys, "label") then
         search_relevants[label]["label"] = label
       end
       for _, key in pairs(search_keys) do
