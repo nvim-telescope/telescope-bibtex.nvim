@@ -46,6 +46,14 @@ local keymaps = {
   },
 }
 
+--- Return `value`, or `default` if `value` is nil (unlike `or`, keeps `false`)
+local function if_nil(value, default)
+  if value == nil then
+    return default
+  end
+  return value
+end
+
 local function getContextBibFiles()
   local found_files = {}
   context_files = {}
@@ -301,8 +309,8 @@ return telescope.register_extension({
       user_format = fallback_format
       use_auto_format = true
     end
-    user_context = ext_config.context or user_context
-    user_context_fallback = ext_config.context_fallback or user_context_fallback
+    user_context = if_nil(ext_config.context, user_context)
+    user_context_fallback = if_nil(ext_config.context_fallback, user_context_fallback)
     if ext_config.global_files ~= nil then
       for _, file in pairs(ext_config.global_files) do
         table.insert(user_files, vim.fn.expand(file))
@@ -310,9 +318,9 @@ return telescope.register_extension({
     end
     search_keys = ext_config.search_keys or search_keys
     citation_format = ext_config.citation_format or "{{author}} ({{year}}), {{title}}."
-    citation_trim_firstname = ext_config.citation_trim_firstname or citation_trim_firstname
+    citation_trim_firstname = if_nil(ext_config.citation_trim_firstname, citation_trim_firstname)
     citation_max_auth = ext_config.citation_max_auth or citation_max_auth
-    wrap = ext_config.wrap or wrap
+    wrap = if_nil(ext_config.wrap, wrap)
     keymaps = vim.tbl_extend("force", keymaps, ext_config.mappings or {})
   end,
   exports = {
