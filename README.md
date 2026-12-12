@@ -241,7 +241,7 @@ mappings = {
   i = {
     ["<C-a>"] = bibtex_actions.key_append([[\citep{%s}]]), -- a string with %s to be replaced by the citation key
     ["<C-b>"] = bibtex_actions.citation_append('[^@{{label}}]: {{author}}, {{title}}, {{journal}}, {{year}}, vol. {{volume}}, no. {{number}}, p. {{pages}}.'), -- a string with keys in {{}} to be replaced
-    ["<C-c>"] = bibtex_actions.entry_append(), -- entry_append does not take any arguments
+    ["<C-c>"] = bibtex_actions.entry_append, -- entry_append is an action itself and takes no options
   }
 }
 ```
