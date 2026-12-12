@@ -88,8 +88,8 @@ end
 -- Abbreviate author firstnames
 M.abbrev_authors = function(parsed, opts)
   opts = opts or {}
-  opts.trim_firstname = opts.trim_firstname or true
-  opts.max_auth = opts.max_auth or 2
+  local trim_firstname = opts.trim_firstname ~= false
+  local max_auth = opts.max_auth or 2
 
   local shortened
   local authors = {}
@@ -100,7 +100,7 @@ M.abbrev_authors = function(parsed, opts)
     if firstnames == nil then
       firstnames, lastname = auth:match("(.*)% (.*)")
     end
-    if opts.trim_firstname == true and firstnames ~= nil then
+    if trim_firstname and firstnames ~= nil then
       local initials = M.make_initials(firstnames, ".")
       auth = lastname .. ", " .. initials
     end
@@ -108,8 +108,8 @@ M.abbrev_authors = function(parsed, opts)
     table.insert(authors, auth)
   end
 
-  if #authors > opts.max_auth then
-    shortened = table.concat(authors, ", ", 1, opts.max_auth) .. ", et al."
+  if #authors > max_auth then
+    shortened = table.concat(authors, ", ", 1, max_auth) .. ", et al."
   elseif #authors == 1 then
     shortened = authors[1]
   else
