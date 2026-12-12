@@ -15,7 +15,7 @@ M.construct_case_insensitive_pattern = function(key)
     if char:match("%a") then
       pattern = pattern .. "[" .. string.lower(char) .. string.upper(char) .. "]"
     else
-      pattern = pattern .. char
+      pattern = pattern .. vim.pesc(char)
     end
   end
   return pattern
