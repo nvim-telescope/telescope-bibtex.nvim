@@ -120,7 +120,7 @@ M.abbrev_authors = function(parsed, opts)
 end
 
 M.fileExists = function(file)
-  return vim.fn.empty(vim.fn.glob(file)) == 0
+  return vim.uv.fs_stat(vim.fs.normalize(file)) ~= nil
 end
 
 M.bufferLines = function()
@@ -128,9 +128,7 @@ M.bufferLines = function()
 end
 
 M.extendRelativePath = function(rel_path)
-  local base = vim.fn.expand("%:p:h")
-  local path_sep = vim.uv.os_uname().sysname == "Windows" and "\\" or "/"
-  return base .. path_sep .. rel_path
+  return vim.fs.joinpath(vim.fn.expand("%:p:h"), rel_path)
 end
 
 M.trimWhitespace = function(str)
