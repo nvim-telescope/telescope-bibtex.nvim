@@ -1,5 +1,4 @@
 local has_telescope, telescope = pcall(require, "telescope")
---local utils = require('telescope._extensions.bibtex.utils')
 local bibtex_actions = require("telescope-bibtex.actions")
 local utils = require("telescope-bibtex.utils")
 
@@ -12,8 +11,6 @@ local pickers = require("telescope.pickers")
 local actions = require("telescope.actions")
 local previewers = require("telescope.previewers")
 local conf = require("telescope.config").values
-local scan = require("plenary.scandir")
-local path = require("plenary.path")
 local putils = require("telescope.previewers.utils")
 local uv = vim.uv
 
@@ -73,25 +70,34 @@ local function getContextBibFiles()
   end
 end
 
+local function is_hidden(name)
+  return vim.fs.basename(name):sub(1, 1) == "."
+end
+
 local function getBibFiles(dir)
-  scan.scan_dir(dir, {
-    depth = depth,
-    search_pattern = ".*%.bib",
-    on_insert = function(file)
-      local p = path:new(file):absolute()
+  for name, type in
+    vim.fs.dir(dir, {
+      depth = depth,
+      skip = function(subdir)
+        return not is_hidden(subdir)
+      end,
+    })
+  do
+    if type ~= "directory" and name:match("%.bib$") and not is_hidden(name) then
+      local p = vim.fs.normalize(vim.fs.abspath(vim.fs.joinpath(dir, name)))
       if not utils.file_present(files, p) then
         table.insert(files, { name = p, mtime = 0, entries = {} })
       end
-    end,
-  })
+    end
+  end
 end
 
 local function initFiles()
   for _, file in pairs(user_files) do
-    local p = path:new(file)
-    if p:is_dir() then
+    local stat = uv.fs_stat(file)
+    if stat and stat.type == "directory" then
       getBibFiles(file)
-    elseif p:is_file() then
+    elseif stat and stat.type == "file" then
       if not utils.file_present(files, file) then
         table.insert(files, { name = file, mtime = 0, entries = {} })
       end
@@ -104,12 +110,12 @@ local function read_file(file)
   local labels = {}
   local contents = {}
   local search_relevants = {}
-  local p = path:new(file)
-  if not p:exists() then
-    return {}
+  local fd = io.open(file, "r")
+  if not fd then
+    return labels, contents, search_relevants
   end
-  local data = p:read()
-  data = data:gsub("\r", "")
+  local data = fd:read("*a"):gsub("\r", "")
+  fd:close()
   local entry = ""
   while true do
     entry = data:match("@%w*%s*%b{}")
