@@ -315,6 +315,7 @@ return telescope.register_extension({
     end
     if ext_config.format ~= nil and formats[ext_config.format] ~= nil then
       user_format = ext_config.format
+      use_auto_format = false
     else
       user_format = fallback_format
       use_auto_format = true
