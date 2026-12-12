@@ -48,8 +48,13 @@ M.parse_entry = function(entry)
       parsed.type = string.match(line, "^@(.-){")
       parsed.label = string.match(line, "^@.+{(.-),$")
     end
-    for field, val in string.gmatch(line, '(%w+)%s*=%s*["{]*(.-)["}],?$') do
-      parsed[string.lower(field)] = M.clean_str(val, "[%{|%}]")
+    local field, rest = line:match("^%s*([%w_%-]+)%s*=%s*(.-)%s*$")
+    if field then
+      -- braced, quoted or bare (number or macro) value
+      local val = rest:match("^%b{}") or rest:match('^"(.-)"') or rest:match("^[^%s,}]+")
+      if val then
+        parsed[string.lower(field)] = M.clean_str(val, "[%{|%}]")
+      end
     end
   end
   return parsed
