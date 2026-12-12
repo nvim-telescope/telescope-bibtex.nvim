@@ -112,61 +112,22 @@ local function initFiles()
   getBibFiles(".")
 end
 
-local function read_file(file)
-  local labels = {}
-  local contents = {}
-  local search_relevants = {}
-  local fd = io.open(file, "r")
-  if not fd then
-    return labels, contents, search_relevants
+--- The value of the first field in `entry` matching `pattern` (which ends in a position capture
+--- after the `=`), without braces, quotes and repeated whitespace.
+local function field_value(entry, pattern)
+  local pos = entry:match(pattern)
+  if not pos then
+    return nil
   end
-  local data = fd:read("*a"):gsub("\r", "")
-  fd:close()
-  local entry = ""
-  while true do
-    entry = data:match("@%w*%s*%b{}")
-    if entry == nil then
-      break
-    end
-    local label = entry:match("{%s*[^{},~#%\\]+,\n")
-    if label then
-      label = vim.trim(label:gsub("\n", ""):sub(2, -2))
-      local content = vim.split(entry, "\n")
-      table.insert(labels, label)
-      contents[label] = content
-      search_relevants[label] = {}
-      if vim.list_contains(search_keys, "label") then
-        search_relevants[label]["label"] = label
-      end
-      for _, key in pairs(search_keys) do
-        local key_pattern = utils.construct_case_insensitive_pattern(key)
-        local match_base = "%f[%w]" .. key_pattern
-        local s = nil
-        local bracket_match = entry:match(match_base .. "%s*=%s*%b{}")
-        local quote_match = entry:match(match_base .. '%s*=%s*%b""')
-        local number_match = entry:match(match_base .. "%s*=%s*%d+")
-        if bracket_match ~= nil then
-          s = bracket_match:match("%b{}")
-        elseif quote_match ~= nil then
-          s = quote_match:match('%b""')
-        elseif number_match ~= nil then
-          s = number_match:match("%d+")
-        end
-        if s ~= nil then
-          s = s:gsub('["{}\n]', ""):gsub("%s%s+", " ")
-          search_relevants[label][string.lower(key)] = vim.trim(s)
-        end
-      end
-    end
-    data = data:sub(#entry + 2)
-  end
-  return labels, contents, search_relevants
+  -- braced, quoted or bare (number or macro) value
+  local value = entry:match("^%b{}", pos) or entry:match('^%b""', pos) or entry:match("^[^%s,}]+", pos)
+  return value and vim.trim((value:gsub('["{}\n]', ""):gsub("%s%s+", " ")))
 end
 
 local function formatDisplay(entry)
   local display_string = ""
   local search_string = ""
-  for _, val in pairs(search_keys) do
+  for _, val in ipairs(search_keys) do
     if tonumber(entry[val]) ~= nil then
       display_string = display_string .. " " .. "(" .. entry[val] .. ")"
       search_string = search_string .. " " .. entry[val]
@@ -176,6 +137,52 @@ local function formatDisplay(entry)
     end
   end
   return vim.trim(display_string:sub(2)), search_string:sub(2)
+end
+
+--- Parse the bib file `path` into a list of entries: the label (`name`), the lines of the entry
+--- (`content`), the values of the search keys (`search_keys`) and what the picker shows and
+--- matches (`display`, `ordinal`).
+local function read_file(path)
+  local entries = {}
+  local fd = io.open(path, "r")
+  if not fd then
+    return entries
+  end
+  local data = fd:read("*a"):gsub("\r", "")
+  fd:close()
+
+  local patterns = {}
+  for i, key in ipairs(search_keys) do
+    patterns[i] = "%f[%w_%-]" .. utils.construct_case_insensitive_pattern(key) .. "%s*=%s*()"
+  end
+  local show_label = vim.list_contains(search_keys, "label")
+
+  local init = 1
+  while true do
+    local first, last = data:find("@%w*%s*%b{}", init)
+    if not first then
+      break
+    end
+    init = last + 1
+    local entry = data:sub(first, last)
+    local label = entry:match("^@%w*%s*{%s*([^{},~#%\\]+),\n")
+    if label then
+      label = vim.trim(label)
+      local fields = { label = show_label and label or nil }
+      for i, key in ipairs(search_keys) do
+        fields[key] = field_value(entry, patterns[i]) or fields[key]
+      end
+      local display, ordinal = formatDisplay(fields)
+      entries[#entries + 1] = {
+        name = label,
+        content = vim.split(entry, "\n"),
+        search_keys = fields,
+        display = display ~= "" and display or label,
+        ordinal = ordinal ~= "" and ordinal or label,
+      }
+    end
+  end
+  return entries
 end
 
 local function setup_picker(context, context_fallback)
@@ -195,26 +202,10 @@ local function setup_picker(context, context_fallback)
     local stat = uv.fs_stat(file.name)
     local mtime = stat and stat.mtime.sec or 0
     if mtime ~= file.mtime then
-      file.entries = {}
-      local result, content, search_relevants = read_file(file.name)
-      for _, entry in pairs(result) do
-        table.insert(results, {
-          name = entry,
-          content = content[entry],
-          search_keys = search_relevants[entry],
-        })
-        table.insert(file.entries, {
-          name = entry,
-          content = content[entry],
-          search_keys = search_relevants[entry],
-        })
-      end
+      file.entries = read_file(file.name)
       file.mtime = mtime
-    else
-      for _, entry in pairs(file.entries) do
-        table.insert(results, entry)
-      end
     end
+    vim.list_extend(results, file.entries)
   end
   return results
 end
@@ -266,25 +257,13 @@ local function bibtex_picker(opts)
       prompt_title = "Bibtex References",
       finder = finders.new_table({
         results = results,
-        entry_maker = function(line)
-          local display_string, search_string = formatDisplay(line.search_keys)
-          if display_string == "" then
-            display_string = line.name
-          end
-          if search_string == "" then
-            search_string = line.name
-          end
-          return {
-            value = search_string,
-            ordinal = search_string,
-            display = display_string,
-            id = line,
-          }
+        entry_maker = function(entry)
+          return { value = entry.ordinal, ordinal = entry.ordinal, display = entry.display, id = entry }
         end,
       }),
       previewer = previewers.new_buffer_previewer({
         define_preview = function(self, entry, status)
-          vim.api.nvim_buf_set_lines(self.state.bufnr, 0, -1, true, results[entry.index].content)
+          vim.api.nvim_buf_set_lines(self.state.bufnr, 0, -1, true, entry.id.content)
           putils.highlighter(self.state.bufnr, "bib")
           vim.wo[status.preview_win].wrap = utils.parse_wrap(opts, wrap)
         end,
