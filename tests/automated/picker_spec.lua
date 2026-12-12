@@ -69,6 +69,33 @@ describe("bib files", function()
       eq({ "one", "two" }, h.keys(h.picker({}, 2)))
     end)
   end)
+
+  it("are parsed completely, each entry once", function()
+    exec_lua(function()
+      local h = require("tests.picker_helpers")
+      local eq = require("test.assert").eq
+      local dir = vim.fn.tempname()
+      vim.fn.mkdir(dir, "p")
+      vim.cmd.cd(dir)
+      -- a header longer than the entries, blank lines between entries and a duplicate label
+      local lines = { "% " .. ("x"):rep(200), "" }
+      for i = 1, 500 do
+        vim.list_extend(lines, { ("@misc{key%d,"):format(i), ("  title = {Title %d},"):format(i), "}", "" })
+      end
+      vim.list_extend(lines, { "@misc{key1,", "  title = {Duplicate},", "}" })
+      vim.fn.writefile(lines, "big.bib")
+      h.setup()
+      local picker = h.picker({}, 501)
+      local titles = {}
+      for entry in picker.manager:iter() do
+        if entry.id.name == "key1" then
+          titles[#titles + 1] = entry.id.content[2]
+        end
+      end
+      table.sort(titles)
+      eq({ "  title = {Duplicate},", "  title = {Title 1}," }, titles)
+    end)
+  end)
 end)
 
 describe("results", function()
@@ -81,6 +108,29 @@ describe("results", function()
         h.setup()
         local picker = h.picker({}, 2)
         h.type(picker, "Three", 1)
+        return { require("telescope.actions.state").get_selected_entry().display }
+      end)
+    )
+  end)
+
+  it("match whole field names", function()
+    eq(
+      { "Long Title (2001), 2020-01-01" },
+      exec_lua(function()
+        local h = require("tests.picker_helpers")
+        local dir = vim.fn.tempname()
+        vim.fn.mkdir(dir, "p")
+        vim.cmd.cd(dir)
+        vim.fn.writefile({
+          "@misc{k,",
+          "  short-title = {Short},",
+          "  title = {Long Title},",
+          "  year = 2001,",
+          "  date-added = {2020-01-01},",
+          "}",
+        }, "a.bib")
+        h.setup({ search_keys = { "title", "year", "date-added" } })
+        h.picker({}, 1)
         return { require("telescope.actions.state").get_selected_entry().display }
       end)
     )
