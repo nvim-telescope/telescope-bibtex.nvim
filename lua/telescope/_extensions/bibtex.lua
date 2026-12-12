@@ -38,13 +38,20 @@ local citation_trim_firstname = true
 local citation_max_auth = 2
 local user_context = false
 local user_context_fallback = true
-local keymaps = {
-  i = {
-    ["<C-e>"] = bibtex_actions.entry_append,
-    ["<C-c>"] = bibtex_actions.citation_append(citation_format),
-    ["<C-f>"] = bibtex_actions.field_append(),
-  },
-}
+local keymaps = {}
+
+local function default_keymaps()
+  return {
+    i = {
+      ["<C-e>"] = bibtex_actions.entry_append,
+      ["<C-c>"] = bibtex_actions.citation_append(citation_format, {
+        trim_firstname = citation_trim_firstname,
+        max_auth = citation_max_auth,
+      }),
+      ["<C-f>"] = bibtex_actions.field_append(),
+    },
+  }
+end
 
 --- Return `value`, or `default` if `value` is nil (unlike `or`, keeps `false`)
 local function if_nil(value, default)
@@ -284,6 +291,9 @@ local function bibtex_picker(opts)
       }),
       sorter = conf.generic_sorter(opts),
       attach_mappings = function(_, map)
+        if next(keymaps) == nil then
+          keymaps = default_keymaps()
+        end
         actions.select_default:replace(bibtex_actions.key_append(format_string))
         for mode, mappings in pairs(keymaps) do
           for key, action in pairs(mappings) do
@@ -317,11 +327,11 @@ return telescope.register_extension({
       end
     end
     search_keys = ext_config.search_keys or search_keys
-    citation_format = ext_config.citation_format or "{{author}} ({{year}}), {{title}}."
+    citation_format = ext_config.citation_format or citation_format
     citation_trim_firstname = if_nil(ext_config.citation_trim_firstname, citation_trim_firstname)
     citation_max_auth = ext_config.citation_max_auth or citation_max_auth
     wrap = if_nil(ext_config.wrap, wrap)
-    keymaps = vim.tbl_extend("force", keymaps, ext_config.mappings or {})
+    keymaps = vim.tbl_deep_extend("force", default_keymaps(), ext_config.mappings or {}) --[[@as table]]
   end,
   exports = {
     bibtex = bibtex_picker,
