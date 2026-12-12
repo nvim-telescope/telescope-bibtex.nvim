@@ -65,7 +65,7 @@ M.format_template = function(parsed, template)
   local citation = template
 
   for k, v in pairs(parsed) do
-    citation = citation:gsub("{{" .. k .. "}}", v)
+    citation = citation:gsub("{{" .. vim.pesc(k) .. "}}", (v:gsub("%%", "%%%%")))
   end
 
   -- clean non-exsisting fields
