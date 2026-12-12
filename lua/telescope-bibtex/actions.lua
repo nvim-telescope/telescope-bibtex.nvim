@@ -48,7 +48,8 @@ return {
     end
   end,
 
-  field_append = function()
+  field_append = function(opts)
+    opts = opts or {}
     return function(prompt_bufnr)
       local entry = action_state.get_selected_entry().id.content
       actions.close(prompt_bufnr)
