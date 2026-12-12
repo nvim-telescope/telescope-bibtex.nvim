@@ -64,9 +64,45 @@ describe("bib files", function()
       eq({ "one" }, h.keys(h.picker({}, 1)))
       require("telescope.actions").close(vim.api.nvim_get_current_buf())
       vim.fn.writefile({ "@misc{one,", "  title = {One},", "}", "@misc{two,", "  title = {Two},", "}" }, "a.bib")
-      -- mtime has a resolution of one second
-      vim.uv.fs_utime("a.bib", os.time() + 5, os.time() + 5)
       eq({ "one", "two" }, h.keys(h.picker({}, 2)))
+    end)
+  end)
+
+  it("are parsed again only when they change, also for the context", function()
+    eq(
+      { 1, 1, 2, 2 },
+      exec_lua(function()
+        local h = require("tests.picker_helpers")
+        h.edit("doc.tex")
+        h.setup()
+        local reads = 0
+        local io_open = io.open
+        ---@diagnostic disable-next-line: duplicate-set-field
+        io.open = function(path, ...)
+          reads = reads + (path:match("%.bib$") and 1 or 0)
+          return io_open(path, ...)
+        end
+        local counts = {}
+        for _, opts in ipairs({ { context = true }, { context = true }, {}, {} }) do
+          local picker = h.picker(opts, opts.context and 1 or 2)
+          require("telescope.actions").close(picker.prompt_bufnr)
+          counts[#counts + 1] = reads
+        end
+        io.open = io_open
+        return counts
+      end)
+    )
+  end)
+
+  it("follow the cwd", function()
+    exec_lua(function()
+      local h = require("tests.picker_helpers")
+      local eq = require("test.assert").eq
+      h.edit()
+      h.setup()
+      require("telescope.actions").close(h.picker({}, 2).prompt_bufnr)
+      vim.cmd.cd("sub")
+      eq({ "other" }, h.keys(h.picker({}, 1)))
     end)
   end)
 
