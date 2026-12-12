@@ -175,7 +175,7 @@ M.parsePandoc = function()
   local bibStarted = false
   local bibYaml = "bibliography:"
   for _, line in ipairs(M.bufferLines()) do
-    local bibs = {}
+    local bibs = {} ---@type string[]
     if bibStarted then
       local bib = line:match("- (.+)")
       if bib == nil then
@@ -201,7 +201,7 @@ M.parsePandoc = function()
         found = rel_bibs
       end
       if found ~= nil then
-        table.insert(files, bib)
+        table.insert(files, vim.fs.abspath(found))
       end
     end
   end
